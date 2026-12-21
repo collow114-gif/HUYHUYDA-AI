@@ -1,9 +1,32 @@
+const http = require('http');
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const { GoogleGenAI } = require('@google/genai');
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const PORT = process.env.PORT || 10000;
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('HUYHUYDA-AI bot-ku wuu shaqaynayaa!');
+});
 
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Server-ku wuxuu ka shaqaynayaa port-ka ${PORT}`);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+});
+
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled Rejection:', err);
+});
+
+const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+if (!apiKey) {
+  console.error('Fiiro gaar ah: GEMINI_API_KEY kuma jiro Environment Variables-ka Render.');
+}
+
+const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 const ALLOWED_GROUP_ID = '';
 const COOLDOWN_MS = 30000;
 const lastReplyByGroup = new Map();
@@ -12,61 +35,47 @@ const client = new Client({
   authStrategy: new LocalAuth(),
   puppeteer: {
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox']
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
   }
 });
 
 client.on('qr', (qr) => {
   qrcode.generate(qr, { small: true });
-  console.log('QR_CODE_TEXT:', qr);
+  console.log('QR CODE TEXT:', qr);
 });
 
 client.on('ready', () => {
-  console.log('Bot-ku wuu diyaar yahay.');
+  console.log('WhatsApp bot-ku waa diyaar!');
 });
 
 client.on('message', async (msg) => {
-  const chat = await msg.getChat();
-  if (!chat.isGroup) return;
-  if (ALLOWED_GROUP_ID && chat.id._serialized !== ALLOWED_GROUP_ID) return;
-
-  const body = msg.body.trim();
-  const isTriggered = body.toLowerCase().startsWith('@bot ') || body.toLowerCase().startsWith('/ai ');
-  if (!isTriggered) return;
-
-  const now = Date.now();
-  const lastTime = lastReplyByGroup.get(chat.id._serialized) || 0;
-  if (now - lastTime < COOLDOWN_MS) return;
-
-  const question = body.replace(/^(@bot|\/ai)\s+/i, '');
-
   try {
+    if (!ai) return;
+    const chat = await msg.getChat();
+    if (ALLOWED_GROUP_ID && chat.id._serialized !== ALLOWED_GROUP_ID) return;
+    if (msg.fromMe) return;
+
+    const now = Date.now();
+    const last = lastReplyByGroup.get(chat.id._serialized) || 0;
+    if (now - last < COOLDOWN_MS) return;
+
+    const text = (msg.body || '').trim();
+    if (!text) return;
+
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
-      contents: question,
-      config: {
-        systemInstruction:
-          'Waxaad tahay kaaliyaha group-ka. U jawaab af-Soomaali cad, gaaban, oo ixtiraam leh. Ha bixin jawaabo dhaadheer.'
-      }
+      contents: text
     });
 
-    const reply = response.text?.trim() || 'Waan ka xumahay, jawaab lama helin.';
-    lastReplyByGroup.set(chat.id._serialized, now);
-    await msg.reply(reply);
+    if (response && response.text) {
+      lastReplyByGroup.set(chat.id._serialized, now);
+      await msg.reply(response.text);
+    }
   } catch (err) {
     console.error('Khalad AI:', err);
   }
 });
 
-client.initialize();
-const http = require('http');
-const server = http.createServer((req, res) => {
-  res.writeHead(200);
-  res.end('Bot-ku wuu shaqaynayaa!');
+client.initialize().catch((err) => {
+  console.error('Khalad client.initialize():', err);
 });
-
-const PORT = process.env.PORT || 10000;
-server.listen(PORT, () => {
-  console.log(`Server-ku wuxuu ka shaqaynayaa port-ka ${PORT}`);
-});
-
