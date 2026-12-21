@@ -8,11 +8,16 @@ http.createServer((req, res) => {
   console.log('HTTP OK on', PORT);
 });
 
-for (const mod of ['whatsapp-web.js', 'qrcode-terminal', '@google/genai']) {
-  try {
-    require(mod);
-    console.log('LOADED:', mod);
-  } catch (e) {
-    console.error('FAIL:', mod, e.message);
-  }
+try {
+  require('whatsapp-web.js');
+  console.log('WA OK');
+} catch (e) {
+  console.error('WA ERR:', e.message);
+}
+
+try {
+  require('@google/genai');
+  console.log('AI OK');
+} catch (e) {
+  console.error('AI ERR:', e.message);
 }
