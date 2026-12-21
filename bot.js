@@ -9,18 +9,18 @@ http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('HUYHUYDA-AI LIVE');
 }).listen(PORT, '0.0.0.0', () => {
-  console.log('HTTP server listening on port', PORT);
+  console.log(`HTTP server listening on port ${PORT}`);
 });
 
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey) {
-  console.error('GEMINI_API_KEY ma maqna — ku dar Render Environment Variables.');
+  console.error('GEMINI_API_KEY ma maqna');
 }
 
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
 const client = new Client({
-  authStrategy: new LocalAuth({ dataPath: '/tmp/wwebjs_auth' }),
+  authStrategy: new LocalAuth({ dataPath: './.wwebjs_auth' }),
   puppeteer: {
     headless: true,
     args: [
@@ -28,8 +28,7 @@ const client = new Client({
       '--disable-setuid-sandbox',
       '--disable-dev-shm-usage',
       '--disable-gpu',
-      '--no-zygote',
-      '--single-process'
+      '--no-zygote'
     ]
   }
 });
@@ -55,7 +54,7 @@ client.on('message', async (msg) => {
   try {
     if (msg.fromMe || !msg.body) return;
     if (!ai) {
-      await msg.reply('Fadlan ku dar GEMINI_API_KEY server-ka.');
+      await msg.reply('Fadlan ku dar GEMINI_API_KEY.');
       return;
     }
 
@@ -71,10 +70,18 @@ client.on('message', async (msg) => {
   }
 });
 
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled rejection:', err);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err);
+});
+
 (async () => {
   try {
     await client.initialize();
   } catch (err) {
-    console.error('WhatsApp init failed (HTTP server wali wuu shaqaynayaa):', err);
+    console.error('WhatsApp init failed:', err);
   }
 })();
