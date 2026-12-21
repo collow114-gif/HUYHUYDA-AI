@@ -74,3 +74,14 @@ async function startWhatsAppWithRetry() {
 }
 
 setTimeout(startWhatsAppWithRetry, 5000);
+puppeteer: {
+  headless: true,
+  executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+  args: [
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    '--no-zygote',
+    '--single-process'
+  ]
+}
