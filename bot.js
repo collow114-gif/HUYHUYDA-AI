@@ -59,3 +59,14 @@ client.on('message', async (msg) => {
 });
 
 client.initialize();
+const http = require('http');
+const server = http.createServer((req, res) => {
+  res.writeHead(200);
+  res.end('Bot-ku wuu shaqaynayaa!');
+});
+
+const PORT = process.env.PORT || 10000;
+server.listen(PORT, () => {
+  console.log(`Server-ku wuxuu ka shaqaynayaa port-ka ${PORT}`);
+});
+
