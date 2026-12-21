@@ -10,7 +10,6 @@
     "qrcode-terminal": "^0.12.0",
     "whatsapp-web.js": "latest"
   }
-}
 {
   "name": "whatsapp-ai-bot",
   "version": "1.0.0",
@@ -24,4 +23,3 @@
     "whatsapp-web.js": "latest"
   }
 }
-
