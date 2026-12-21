@@ -13,22 +13,20 @@ http.createServer((req, res) => {
 });
 
 const apiKey = process.env.GEMINI_API_KEY;
-if (!apiKey) {
-  console.error('GEMINI_API_KEY ma maqna');
-}
-
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: './.wwebjs_auth' }),
   puppeteer: {
     headless: true,
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',
       '--disable-dev-shm-usage',
       '--disable-gpu',
-      '--no-zygote'
+      '--no-zygote',
+      '--single-process'
     ]
   }
 });
@@ -42,14 +40,6 @@ client.on('ready', () => {
   console.log('HUYHUYDA-AI WhatsApp client is ready!');
 });
 
-client.on('auth_failure', (msg) => {
-  console.error('Auth failure:', msg);
-});
-
-client.on('disconnected', (reason) => {
-  console.error('Disconnected:', reason);
-});
-
 client.on('message', async (msg) => {
   try {
     if (msg.fromMe || !msg.body) return;
@@ -57,31 +47,30 @@ client.on('message', async (msg) => {
       await msg.reply('Fadlan ku dar GEMINI_API_KEY.');
       return;
     }
-
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: msg.body
     });
-
-    const replyText = response.text || 'Waan ka xumahay, jawaab lama helin.';
-    await msg.reply(replyText);
+    await msg.reply(response.text || 'Waan ka xumahay, jawaab lama helin.');
   } catch (err) {
     console.error('Message error:', err);
   }
 });
 
-process.on('unhandledRejection', (err) => {
-  console.error('Unhandled rejection:', err);
-});
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
+process.on('uncaughtException', (err) => console.error('Uncaught exception:', err));
 
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught exception:', err);
-});
-
-(async () => {
-  try {
-    await client.initialize();
-  } catch (err) {
-    console.error('WhatsApp init failed:', err);
+async function startWhatsAppWithRetry() {
+  while (true) {
+    try {
+      console.log('Initializing WhatsApp client...');
+      await client.initialize();
+      break;
+    } catch (err) {
+      console.error('WhatsApp init failed, retrying in 20s:', err.message || err);
+      await new Promise((r) => setTimeout(r, 20000));
+    }
   }
-})();
+}
+
+setTimeout(startWhatsAppWithRetry, 5000);
