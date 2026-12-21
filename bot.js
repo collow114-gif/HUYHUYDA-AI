@@ -1,46 +1,41 @@
-const { Client, LocalAuth } = require('whatsapp-web.js');
-const qrcode = require('qrcode-terminal');
+import makeWASocket, { useMultiFileAuthState, DisconnectReason } from '@whiskeysockets/baileys';
+import pino from 'pino';
 
-const client = new Client({
-  authStrategy: new LocalAuth(),
-  puppeteer: {
-    headless: true,
-    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--no-zygote',
-      '--single-process'
-    ]
-  }
-});
+async function startBot() {
+  const { state, saveCreds } = await useMultiFileAuthState('./auth_info');
 
-client.on('qr', (qr) => {
-  console.log('QR RECEIVED');
-  qrcode.generate(qr, { small: true });
-});
+  const sock = makeWASocket({
+    auth: state,
+    logger: pino({ level: 'silent' }),
+    printQRInTerminal: true,
+  });
 
-client.on('ready', () => {
-  console.log('Client is ready!');
-});
+  sock.ev.on('creds.update', saveCreds);
 
-client.on('auth_failure', (msg) => {
-  console.error('AUTH FAILURE:', msg);
-});
+  sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+    if (connection === 'close') {
+      const statusCode = lastDisconnect?.error?.output?.statusCode;
+      if (statusCode !== DisconnectReason.loggedOut) {
+        startBot();
+      }
+    } else if (connection === 'open') {
+      console.log('HUYHUYDA-AI connected to WhatsApp');
+    }
+  });
 
-client.on('disconnected', (reason) => {
-  console.log('Client disconnected:', reason);
-});
+  sock.ev.on('messages.upsert', async ({ messages }) => {
+    const msg = messages[0];
+    if (!msg?.message || msg.key.fromMe) return;
 
-async function startWhatsAppWithRetry() {
-  try {
-    console.log('Initializing WhatsApp client...');
-    await client.initialize();
-  } catch (err) {
-    console.error('WhatsApp init failed, retrying in 20s:', err);
-    setTimeout(startWhatsAppWithRetry, 20000);
-  }
+    const text =
+      msg.message.conversation ||
+      msg.message.extendedTextMessage?.text ||
+      '';
+    if (!text) return;
+
+    const replyText = `HUYHUYDA-AI: Waxaan helay farriintaada -> ${text}`;
+    await sock.sendMessage(msg.key.remoteJid, { text: replyText });
+  });
 }
 
-startWhatsAppWithRetry();
+startBot();
