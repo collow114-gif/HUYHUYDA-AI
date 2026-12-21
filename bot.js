@@ -1,3 +1,4 @@
+
 import makeWASocket, { useMultiFileAuthState, DisconnectReason } from '@whiskeysockets/baileys';
 import pino from 'pino';
 
@@ -7,15 +8,20 @@ async function startBot() {
   const sock = makeWASocket({
     auth: state,
     logger: pino({ level: 'silent' }),
-    printQRInTerminal: true,
   });
 
   sock.ev.on('creds.update', saveCreds);
 
-  sock.ev.on('connection.update', ({ connection, lastDisconnect }) => {
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    if (qr) {
+      console.log('QR_CODE_START');
+      console.log(qr);
+      console.log('QR_CODE_END');
+    }
+
     if (connection === 'close') {
-      const statusCode = lastDisconnect?.error?.output?.statusCode;
-      if (statusCode !== DisconnectReason.loggedOut) {
+      const code = lastDisconnect?.error?.output?.statusCode;
+      if (code !== DisconnectReason.loggedOut) {
         startBot();
       }
     } else if (connection === 'open') {
@@ -33,8 +39,9 @@ async function startBot() {
       '';
     if (!text) return;
 
-    const replyText = `HUYHUYDA-AI: Waxaan helay farriintaada -> ${text}`;
-    await sock.sendMessage(msg.key.remoteJid, { text: replyText });
+    await sock.sendMessage(msg.key.remoteJid, {
+      text: `HUYHUYDA-AI: ${text}`,
+    });
   });
 }
 
