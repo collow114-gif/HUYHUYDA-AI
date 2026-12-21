@@ -42,7 +42,18 @@ async function startBot() {
 
   sock.ev.on('messages.upsert', async ({ messages }) => {
     const msg = messages[0];
-    if (!msg?.message || msg.key.fromMe) return;
+    if (!msg?.message || msg.key.fromMe) return;import http from 'http';
+
+const port = process.env.PORT || 3000;
+http
+  .createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('HUYHUYDA-AI running');
+  })
+  .listen(port, () => {
+    console.log(`HTTP server listening on port ${port}`);
+  });
+
 
     const text =
       msg.message.conversation ||
