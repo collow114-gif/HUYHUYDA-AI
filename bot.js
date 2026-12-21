@@ -67,4 +67,4 @@ http
   });
 }
 
-startBot();
+startBot()
