@@ -2,6 +2,30 @@ const MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 // Used when the main model is overloaded or rate limited.
 const FALLBACK_MODEL = 'gemini-flash-lite-latest';
 const HISTORY_LIMIT = 10;
+const TEAM_PLAYERS = [
+  'Suusaaye',
+  'MBaroow',
+  'Shiqey Sharkey',
+  'Ataf',
+  'Koronto',
+  'Abshir Kooli',
+  'Guuleed',
+  'Cali',
+  'Muxumed Xasn',
+  'Zakrya Dqow',
+  'Bele',
+  'Feesalow',
+  'Gaduudoow',
+  'Samatar',
+  'Xusen Malaay',
+  'Daud Hormuud',
+  'Guuma',
+  'Cakahey',
+  'Yarìisow',
+  'Kakane',
+  'Abti Cali',
+  'Yamal',
+];
 const SYSTEM_PROMPT =
   'Magacaagu waa HUYHUYDA AI. Waxaad ka jawaabtaa farriimaha WhatsApp. ' +
   'Ku jawaab luqadda qofku kuugu soo qoray (haddaan la garan, Af-Soomaali). ' +
@@ -11,7 +35,11 @@ const SYSTEM_PROMPT =
   'iyo ka saarid ku-meel-gaar ah 10 daqiiqo ama kulan; (3) maqnaansho ogeysiis la\'aan ' +
   'waa $3, isagoo labanlaabmi kara; (4) anshax-xumo guud waa $3, digniin rasmi ah ' +
   'ama ganaax dheeraad ah haddii la sii wado; (5) daahitaanka lacagta bisha/garoonka ' +
-  'waa $2, lama saarayo safka rasmiga ah ilaa la bixiyo.';
+  'waa $2, lama saarayo safka rasmiga ah ilaa la bixiyo. ' +
+  `Ciyaartoyda Teamka Huy Huyda waa: ${TEAM_PLAYERS.join(', ')}. ` +
+  'Aqoonso magacyadan marka farriimaha lagu xuso. Haddii lagu weydiiyo liiska, ' +
+  'u sheeg ciyaartoyda magacyadooda. Higgaad u dhow si taxaddar leh ula xiriiri ' +
+  'magac liiska ku jira; haddii aadan hubin ciyaaryahanka loola jeedo, weydii xaqiijin.';
 
 // Timeouts, network errors, 429 and 5xx are temporary: move on to the fallback model.
 async function generate(key, body) {
