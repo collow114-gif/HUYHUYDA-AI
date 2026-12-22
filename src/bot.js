@@ -13,6 +13,20 @@ const PHONE_NUMBER = process.env.PHONE_NUMBER || '252625824551';
 const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH;
 const AUTH_DIR = volume ? path.join(volume, 'auth_info') : './auth_info';
 
+// WhatsApp blocks a number that asks for too many pairing codes.
+const MAX_CODES = 3;
+const PAUSE_MS = 60 * 60 * 1000;
+let codesSent = 0;
+let pauseUntil = 0;
+
+function pausePairing(reason) {
+  codesSent = 0;
+  pauseUntil = Date.now() + PAUSE_MS;
+  console.log(
+    `${reason}. No new pairing code until ${new Date(pauseUntil).toISOString()}`,
+  );
+}
+
 const port = process.env.PORT || 3000;
 http
   .createServer((req, res) => {
@@ -55,8 +69,13 @@ async function startBot() {
       try {
         const code = await sock.requestPairingCode(PHONE_NUMBER);
         console.log('PAIRING_CODE:', code);
+        codesSent += 1;
       } catch (err) {
         console.error('Pairing error:', err.message);
+        if (err.message === 'rate-overlimit') {
+          pausePairing('WhatsApp rate limit reached');
+          sock.end(err);
+        }
       }
     }
 
@@ -66,9 +85,14 @@ async function startBot() {
       if (code === DisconnectReason.loggedOut) {
         fs.rmSync(AUTH_DIR, { recursive: true, force: true });
       }
-      const delay = code === DisconnectReason.restartRequired ? 1000 : 5000;
+      let delay = code === DisconnectReason.restartRequired ? 1000 : 5000;
+      if (!state.creds.account) {
+        if (codesSent >= MAX_CODES) pausePairing(`${MAX_CODES} codes went unused`);
+        delay = Math.max(delay, pauseUntil - Date.now());
+      }
       setTimeout(start, delay);
     } else if (connection === 'open') {
+      codesSent = 0;
       console.log('HUYHUYDA-AI connected to WhatsApp');
     }
   });
