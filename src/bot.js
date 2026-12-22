@@ -4,6 +4,7 @@ import makeWASocket, {
   useMultiFileAuthState,
   fetchLatestWaWebVersion,
   DisconnectReason,
+  normalizeMessageContent,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { askAI } from './ai.js';
@@ -76,6 +77,15 @@ async function startBot() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    // Logged without text or phone numbers, to show why a message got no reply.
+    for (const msg of messages) {
+      console.log(
+        'Message event:', type,
+        'chat:', msg.key.remoteJid?.split('@')[1],
+        'fromMe:', Boolean(msg.key.fromMe),
+        'content:', Object.keys(msg.message || {}).join(',') || `none (stub ${msg.messageStubType})`,
+      );
+    }
     // 'append' is old history synced after linking; only answer new messages.
     if (type !== 'notify') return;
 
@@ -85,14 +95,14 @@ async function startBot() {
       const isChat = ['@s.whatsapp.net', '@lid', '@g.us'].some((end) => jid.endsWith(end));
       if (!msg.message || msg.key.fromMe || !isChat) continue;
 
-      const text =
-        msg.message.conversation ||
-        msg.message.extendedTextMessage?.text ||
-        '';
+      // Disappearing and view-once messages wrap the text one level deeper.
+      const content = normalizeMessageContent(msg.message);
+      const text = content?.conversation || content?.extendedTextMessage?.text || '';
       if (!text) continue;
 
       try {
         await sock.sendMessage(jid, { text: await askAI(jid, text) });
+        console.log('Reply sent');
       } catch (err) {
         // A failed reply must not crash the bot.
         console.error('Reply error:', err.message);
