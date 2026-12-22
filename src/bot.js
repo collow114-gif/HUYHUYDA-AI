@@ -39,14 +39,16 @@ async function startBot() {
   const sock = makeWASocket({
     version,
     auth: state,
-    logger: pino({ level: 'silent' }),
+    logger: pino({ level: 'warn' }),
   });
 
   let codeRequested = false;
 
   sock.ev.on('creds.update', saveCreds);
 
-  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, isNewLogin }) => {
+    if (isNewLogin) console.log('WhatsApp accepted the pairing code');
+
     // `qr` means WhatsApp accepted the connection and is waiting to be linked.
     if (qr && !state.creds.account && !codeRequested) {
       codeRequested = true;
