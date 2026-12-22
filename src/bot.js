@@ -13,7 +13,9 @@ import { startWeb } from './web.js';
 const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH;
 const AUTH_DIR = volume ? path.join(volume, 'auth_info') : './auth_info';
 
-const web = startWeb(volume || '.', process.env.PORT || 3000);
+const PHONE_NUMBER = (process.env.PHONE_NUMBER || '252625824551').replace(/\D/g, '');
+
+const web = startWeb(volume || '.', process.env.PORT || 3000, PHONE_NUMBER);
 
 async function startBot() {
   let auth = await useMultiFileAuthState(AUTH_DIR);
@@ -36,9 +38,22 @@ async function startBot() {
 
   sock.ev.on('creds.update', saveCreds);
 
-  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr, isNewLogin }) => {
-    if (isNewLogin) console.log('WhatsApp accepted the QR scan');
+  // A code dies with its connection, so ask on a fresh one to get the full time.
+  web.restart = () => sock.end(new Error('new pairing code requested'));
+
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, isNewLogin }) => {
+    if (isNewLogin) console.log('WhatsApp accepted the link');
     if (qr) web.qr = qr;
+
+    if (qr && web.wantCode && !state.creds.account) {
+      web.wantCode = false;
+      try {
+        web.code = await sock.requestPairingCode(PHONE_NUMBER);
+      } catch (err) {
+        web.error = err.message;
+        console.error('Pairing error:', err.message);
+      }
+    }
 
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
@@ -47,11 +62,14 @@ async function startBot() {
         fs.rmSync(AUTH_DIR, { recursive: true, force: true });
       }
       web.qr = null;
+      web.code = null;
       web.connected = false;
       const delay = code === DisconnectReason.restartRequired ? 1000 : 5000;
       setTimeout(start, delay);
     } else if (connection === 'open') {
       web.qr = null;
+      web.code = null;
+      web.wantCode = false;
       web.connected = true;
       console.log('HUYHUYDA-AI connected to WhatsApp');
     }

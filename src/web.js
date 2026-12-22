@@ -19,17 +19,31 @@ const page = (body) => `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="5">
 <title>HUYHUYDA AI</title>
-<style>body{font-family:system-ui,sans-serif;text-align:center;margin:32px 16px}img{width:100%;max-width:320px}</style>
+<style>body{font-family:system-ui,sans-serif;text-align:center;margin:32px 16px}img{width:100%;max-width:320px}button{font-size:18px;padding:14px 20px}.code{font:700 40px monospace;letter-spacing:4px;user-select:all}</style>
 </head><body><h1>HUYHUYDA AI</h1>${body}</body></html>`;
 
-export function startWeb(dir, port) {
+export function startWeb(dir, port, number) {
   const key = loadKey(dir);
-  const status = { qr: null, connected: false };
+  // `wantCode` and `code` drive linking by phone number, for a single phone.
+  const status = { qr: null, connected: false, wantCode: false, code: null, error: null };
 
   http
     .createServer(async (req, res) => {
       const url = new URL(req.url, 'http://localhost');
-      if (url.pathname !== '/qr' || url.searchParams.get('key') !== key) {
+      const allowed = url.searchParams.get('key') === key;
+
+      // One code per button press: WhatsApp blocks numbers that ask too often.
+      if (allowed && req.method === 'POST' && url.pathname === '/code') {
+        if (!status.connected && !status.code && !status.wantCode) {
+          status.error = null;
+          status.wantCode = true;
+          status.restart?.();
+        }
+        res.writeHead(303, { Location: `/qr?key=${key}` });
+        return res.end();
+      }
+
+      if (url.pathname !== '/qr' || !allowed) {
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         return res.end('HUYHUYDA-AI running');
       }
@@ -37,10 +51,23 @@ export function startWeb(dir, port) {
       let body = '<p>Sug, QR-ka wuu soo socdaa...</p>';
       if (status.connected) {
         body = '<p>WhatsApp waa ku xiran yahay.</p>';
-      } else if (status.qr) {
+      } else if (status.code) {
         body =
-          `<img alt="QR" src="${await QRCode.toDataURL(status.qr, { width: 640 })}">` +
-          '<p>WhatsApp → Linked devices → Link a device, kadibna scan-garee.</p>';
+          `<p class="code">${status.code}</p>` +
+          '<p>WhatsApp → Linked devices → Link a device → Link with phone number, ' +
+          'kadibna geli code-kan.</p>';
+      } else if (status.wantCode) {
+        body = '<p>Sug, code-ka wuu soo socdaa...</p>';
+      } else if (status.qr) {
+        const error = status.error
+          ? '<p>WhatsApp wuu diiday code-ka. Sug saacad, kadib isku day.</p>'
+          : '';
+        body =
+          error +
+          `<form method="post" action="/code?key=${key}">` +
+          `<button>I sii code (+${number})</button></form>` +
+          '<p>Ama laba mobil haddaad haysato, QR-kan scan-garee:</p>' +
+          `<img alt="QR" src="${await QRCode.toDataURL(status.qr, { width: 640 })}">`;
       }
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
