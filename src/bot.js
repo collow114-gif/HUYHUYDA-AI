@@ -41,13 +41,14 @@ async function handleCommand(sock, msg, jid, content, text) {
   await sock.sendMessage(jid, team.command({ jid, text, isAdmin, members, mentioned }));
 }
 
-// In a managed group the AI speaks only when tagged or replied to.
-function isForBot(sock, content) {
+// The AI speaks only when tagged, replied to, or sent with @bot.
+function isForBot(sock, content, text = '') {
   const context = content.extendedTextMessage?.contextInfo;
   const mine = [sock.user?.id, sock.user?.lid].filter(Boolean).map(jidNormalizedUser);
-  return [...(context?.mentionedJid || []), context?.participant]
+  const taggedInWhatsApp = [...(context?.mentionedJid || []), context?.participant]
     .filter(Boolean)
     .some((id) => mine.includes(jidNormalizedUser(id)));
+  return taggedInWhatsApp || /(^|\s)@bot\b/i.test(text);
 }
 
 async function startBot() {
@@ -143,7 +144,7 @@ async function startBot() {
       }
 
       if (type !== 'notify' || msg.key.fromMe) continue;
-      if (isGroup && team.manages(jid) && !isForBot(sock, content)) continue;
+      if (!isForBot(sock, content, text)) continue;
 
       try {
         await sock.sendMessage(jid, { text: await askAI(jid, text) });
