@@ -1,5 +1,4 @@
 import fs from 'fs';
-import http from 'http';
 import path from 'path';
 import makeWASocket, {
   useMultiFileAuthState,
@@ -7,35 +6,14 @@ import makeWASocket, {
   DisconnectReason,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
+import { askAI } from './ai.js';
+import { startWeb } from './web.js';
 
-const PHONE_NUMBER = process.env.PHONE_NUMBER || '252625824551';
 // Use the Railway volume when one is attached, so the session survives redeploys.
 const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH;
 const AUTH_DIR = volume ? path.join(volume, 'auth_info') : './auth_info';
 
-// WhatsApp blocks a number that asks for too many pairing codes.
-const MAX_CODES = 3;
-const PAUSE_MS = 60 * 60 * 1000;
-let codesSent = 0;
-let pauseUntil = 0;
-
-function pausePairing(reason) {
-  codesSent = 0;
-  pauseUntil = Date.now() + PAUSE_MS;
-  console.log(
-    `${reason}. No new pairing code until ${new Date(pauseUntil).toISOString()}`,
-  );
-}
-
-const port = process.env.PORT || 3000;
-http
-  .createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('HUYHUYDA-AI running');
-  })
-  .listen(port, () => {
-    console.log(`HTTP server listening on port ${port}`);
-  });
+const web = startWeb(volume || '.', process.env.PORT || 3000);
 
 async function startBot() {
   let auth = await useMultiFileAuthState(AUTH_DIR);
@@ -56,28 +34,11 @@ async function startBot() {
     logger: pino({ level: 'warn' }),
   });
 
-  let codeRequested = false;
-
   sock.ev.on('creds.update', saveCreds);
 
-  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr, isNewLogin }) => {
-    if (isNewLogin) console.log('WhatsApp accepted the pairing code');
-
-    // `qr` means WhatsApp accepted the connection and is waiting to be linked.
-    if (qr && !state.creds.account && !codeRequested) {
-      codeRequested = true;
-      try {
-        const code = await sock.requestPairingCode(PHONE_NUMBER);
-        console.log('PAIRING_CODE:', code);
-        codesSent += 1;
-      } catch (err) {
-        console.error('Pairing error:', err.message);
-        if (err.message === 'rate-overlimit') {
-          pausePairing('WhatsApp rate limit reached');
-          sock.end(err);
-        }
-      }
-    }
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr, isNewLogin }) => {
+    if (isNewLogin) console.log('WhatsApp accepted the QR scan');
+    if (qr) web.qr = qr;
 
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
@@ -85,14 +46,13 @@ async function startBot() {
       if (code === DisconnectReason.loggedOut) {
         fs.rmSync(AUTH_DIR, { recursive: true, force: true });
       }
-      let delay = code === DisconnectReason.restartRequired ? 1000 : 5000;
-      if (!state.creds.account) {
-        if (codesSent >= MAX_CODES) pausePairing(`${MAX_CODES} codes went unused`);
-        delay = Math.max(delay, pauseUntil - Date.now());
-      }
+      web.qr = null;
+      web.connected = false;
+      const delay = code === DisconnectReason.restartRequired ? 1000 : 5000;
       setTimeout(start, delay);
     } else if (connection === 'open') {
-      codesSent = 0;
+      web.qr = null;
+      web.connected = true;
       console.log('HUYHUYDA-AI connected to WhatsApp');
     }
   });
@@ -103,7 +63,9 @@ async function startBot() {
 
     for (const msg of messages) {
       const jid = msg.key.remoteJid;
-      if (!msg.message || msg.key.fromMe || jid === 'status@broadcast') continue;
+      // Private chats only: answering every group message would be spam.
+      const isPrivate = jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid');
+      if (!msg.message || msg.key.fromMe || !isPrivate) continue;
 
       const text =
         msg.message.conversation ||
@@ -112,7 +74,7 @@ async function startBot() {
       if (!text) continue;
 
       try {
-        await sock.sendMessage(jid, { text: `HUYHUYDA-AI: ${text}` });
+        await sock.sendMessage(jid, { text: await askAI(jid, text) });
       } catch (err) {
         // A failed reply must not crash the bot.
         console.error('Reply error:', err.message);
