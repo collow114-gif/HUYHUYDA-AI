@@ -7,6 +7,7 @@ import makeWASocket, {
   DisconnectReason,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
+import { askAI } from './ai.js';
 
 const PHONE_NUMBER = process.env.PHONE_NUMBER || '252625824551';
 // Use the Railway volume when one is attached, so the session survives redeploys.
@@ -112,7 +113,12 @@ async function startBot() {
       if (!text) continue;
 
       try {
-        await sock.sendMessage(jid, { text: `HUYHUYDA-AI: ${text}` });
+        const answer = await askAI(text);
+        await sock.sendMessage(
+          jid,
+          { text: `HUYHUYDA-AI: ${answer}` },
+          { quoted: msg },
+        );
       } catch (err) {
         // A failed reply must not crash the bot.
         console.error('Reply error:', err.message);
