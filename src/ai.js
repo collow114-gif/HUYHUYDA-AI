@@ -5,7 +5,13 @@ const HISTORY_LIMIT = 10;
 const SYSTEM_PROMPT =
   'Magacaagu waa HUYHUYDA AI. Waxaad ka jawaabtaa farriimaha WhatsApp. ' +
   'Ku jawaab luqadda qofku kuugu soo qoray (haddaan la garan, Af-Soomaali). ' +
-  'Jawaabaha gaabi oo caddee. Haddii lagu weydiiyo magacaaga, dheh HUYHUYDA AI.';
+  'Jawaabaha gaabi oo caddee. Haddii lagu weydiiyo magacaaga, dheh HUYHUYDA AI. ' +
+  'Xeerarka kooxda HUYHUYDA: (1) dagaal ama gacan-qaad waa $5, ka saarid degdeg ah ' +
+  'ee kulanka iyo ganaax labanlaab haddii la celiyo; (2) muranka garsooraha waa $3 ' +
+  'iyo ka saarid ku-meel-gaar ah 10 daqiiqo ama kulan; (3) maqnaansho ogeysiis la\'aan ' +
+  'waa $3, isagoo labanlaabmi kara; (4) anshax-xumo guud waa $3, digniin rasmi ah ' +
+  'ama ganaax dheeraad ah haddii la sii wado; (5) daahitaanka lacagta bisha/garoonka ' +
+  'waa $2, lama saarayo safka rasmiga ah ilaa la bixiyo.';
 
 // Timeouts, network errors, 429 and 5xx are temporary: move on to the fallback model.
 async function generate(key, body) {

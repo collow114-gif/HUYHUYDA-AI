@@ -9,6 +9,7 @@ const DAYS = ['axad', 'isniin', 'talaado', 'arbaco', 'khamiis', 'jimco', 'sabti'
 const HELP = `HUYHUYDA AI - amarada kooxda
 
 Qof walba:
+!xeer - akhri xeerarka rasmiga ah ee kooxda
 !xaalad - yaa lacag iyo ganaax lagu leeyahay
 !kulamo - jadwalka ciyaaraha
 
@@ -21,6 +22,32 @@ Admin keliya:
 !ganaax @qof 5 daahitaan - ganaax u qor
 !ganaaxbixiyay @qof - ganaaxa wuu bixiyay
 !reeb @qof - lacagta bisha ka reeb (mar kale qor si loogu soo celiyo)`;
+
+const RULES = `XEERARKA KOOBADA HUYHUYDA
+
+1. Qalad / Xaalad Ganaaxa Rasmiga Ah
+Tallaabo Dheeraad Ah
+
+2. Dagaal iyo gacan-qaad (feer ama dharbaaxo)
+Ganaax: $5.00
+Ka saarid degdeg ah oo kulanka ah
+Ganaax labanlaab ah haddii la celiyo
+
+3. Muranka garsooraha
+Ganaax: $3.00
+Ka saarid ku-meel-gaar ah (10 daqiiqo ama kulan)
+
+4. Maqnaansho ogeysiis la'aan (No-show)
+Ganaax: $3.00
+Haddii ay soo noqoto, waxaa laga qaadaa ganaax labanlaab ah
+
+5. Anshax-xumo guud
+Ganaax: $3.00
+Digniin rasmi ah ama ganaax dheeraad ah haddii la sii wado
+
+6. Daahitaanka lacagta bisha / garoonka
+Ganaax: $2.00
+Lama saarayo safka rasmiga ah ilaa la bixiyo`;
 
 export function clock(now = new Date()) {
   const s = now.toLocaleString('sv-SE', { timeZone: TIME_ZONE }); // YYYY-MM-DD HH:MM:SS
@@ -89,6 +116,7 @@ export function createTeam(dir) {
       };
 
       if (command === '!caawin') return { text: HELP };
+      if (command === '!xeer') return { text: RULES };
       if (command === '!kulamo') {
         const games = group.games.filter((g) => !g.date || g.date >= date);
         return { text: games.length ? games.map(gameLine).join('\n') : 'Ciyaar lama qorin.' };
