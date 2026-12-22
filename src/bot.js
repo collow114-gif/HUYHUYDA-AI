@@ -63,9 +63,9 @@ async function startBot() {
 
     for (const msg of messages) {
       const jid = msg.key.remoteJid;
-      // Private chats only: answering every group message would be spam.
-      const isPrivate = jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid');
-      if (!msg.message || msg.key.fromMe || !isPrivate) continue;
+      // Private chats and groups; status updates and channels are skipped.
+      const isChat = ['@s.whatsapp.net', '@lid', '@g.us'].some((end) => jid.endsWith(end));
+      if (!msg.message || msg.key.fromMe || !isChat) continue;
 
       const text =
         msg.message.conversation ||
