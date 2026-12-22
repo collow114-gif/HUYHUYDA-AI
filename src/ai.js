@@ -7,26 +7,36 @@ const SYSTEM_PROMPT =
   'Ku jawaab luqadda qofku kuugu soo qoray (haddaan la garan, Af-Soomaali). ' +
   'Jawaabaha gaabi oo caddee. Haddii lagu weydiiyo magacaaga, dheh HUYHUYDA AI.';
 
-// Temporary failures (429, 5xx) are retried: once on the same model, then on the fallback.
+// Timeouts, network errors, 429 and 5xx are temporary: move on to the fallback model.
 async function generate(key, body) {
-  const models = [MODEL, MODEL, FALLBACK_MODEL];
+  const models = [MODEL, FALLBACK_MODEL, FALLBACK_MODEL];
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${models[attempt]}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body,
-        signal: AbortSignal.timeout(60_000),
-      },
-    );
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) return data;
+    const model = models[attempt];
+    let error;
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body,
+          signal: AbortSignal.timeout(20_000),
+        },
+      );
+      const data = await res.json().catch((err) => {
+        if (res.ok) throw err;
+        return {};
+      });
+      if (res.ok) return data;
 
-    const temporary = res.status === 429 || res.status >= 500;
-    if (!temporary || attempt === models.length - 1) {
-      throw new Error(`Gemini ${res.status}: ${data.error?.message}`);
+      error = new Error(`Gemini ${res.status}: ${data.error?.message}`);
+      if (res.status !== 429 && res.status < 500) throw Object.assign(error, { permanent: true });
+    } catch (err) {
+      if (err.permanent) throw err;
+      error = err;
     }
+    console.warn(`${model} failed: ${error.message}`);
+    if (attempt === models.length - 1) throw error;
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 }
