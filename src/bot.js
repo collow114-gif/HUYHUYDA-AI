@@ -5,10 +5,12 @@ import makeWASocket, {
   fetchLatestWaWebVersion,
   DisconnectReason,
   normalizeMessageContent,
+  jidNormalizedUser,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { askAI } from './ai.js';
 import { startWeb } from './web.js';
+import { createTeam } from './team.js';
 
 // Use the Railway volume when one is attached, so the session survives redeploys.
 const volume = process.env.RAILWAY_VOLUME_MOUNT_PATH;
@@ -17,6 +19,36 @@ const AUTH_DIR = volume ? path.join(volume, 'auth_info') : './auth_info';
 const PHONE_NUMBER = (process.env.PHONE_NUMBER || '252625824551').replace(/\D/g, '');
 
 const web = startWeb(volume || '.', process.env.PORT || 3000, PHONE_NUMBER);
+
+const team = createTeam(volume || '.');
+let current; // the live socket, for reminders
+
+setInterval(() => {
+  if (!web.connected) return;
+  team.remind({
+    send: (jid, message) => current.sendMessage(jid, message),
+    membersOf: async (jid) => (await current.groupMetadata(jid)).participants,
+  });
+}, 60_000);
+
+async function handleCommand(sock, msg, jid, content, text) {
+  const members = (await sock.groupMetadata(jid)).participants;
+  const sender = [msg.key.participant, msg.key.participantAlt].filter(Boolean).map(jidNormalizedUser);
+  const isAdmin =
+    msg.key.fromMe ||
+    members.some((m) => m.admin && [m.id, m.lid, m.phoneNumber].some((id) => sender.includes(id)));
+  const mentioned = content.extendedTextMessage?.contextInfo?.mentionedJid || [];
+  await sock.sendMessage(jid, team.command({ jid, text, isAdmin, members, mentioned }));
+}
+
+// In a managed group the AI speaks only when tagged or replied to.
+function isForBot(sock, content) {
+  const context = content.extendedTextMessage?.contextInfo;
+  const mine = [sock.user?.id, sock.user?.lid].filter(Boolean).map(jidNormalizedUser);
+  return [...(context?.mentionedJid || []), context?.participant]
+    .filter(Boolean)
+    .some((id) => mine.includes(jidNormalizedUser(id)));
+}
 
 async function startBot() {
   let auth = await useMultiFileAuthState(AUTH_DIR);
@@ -37,6 +69,7 @@ async function startBot() {
     logger: pino({ level: 'warn' }),
   });
 
+  current = sock;
   sock.ev.on('creds.update', saveCreds);
 
   // A code dies with its connection, so ask on a fresh one to get the full time.
@@ -86,19 +119,31 @@ async function startBot() {
         'content:', Object.keys(msg.message || {}).join(',') || `none (stub ${msg.messageStubType})`,
       );
     }
-    // 'append' is old history synced after linking; only answer new messages.
-    if (type !== 'notify') return;
-
     for (const msg of messages) {
       const jid = msg.key.remoteJid;
       // Private chats and groups; status updates and channels are skipped.
       const isChat = ['@s.whatsapp.net', '@lid', '@g.us'].some((end) => jid.endsWith(end));
-      if (!msg.message || msg.key.fromMe || !isChat) continue;
+      if (!msg.message || !isChat) continue;
 
       // Disappearing and view-once messages wrap the text one level deeper.
       const content = normalizeMessageContent(msg.message);
       const text = content?.conversation || content?.extendedTextMessage?.text || '';
       if (!text) continue;
+
+      const isGroup = jid.endsWith('@g.us');
+      // 'append' is old history, except what the owner just typed on the linked phone.
+      const fresh = Date.now() / 1000 - Number(msg.messageTimestamp) < 120;
+      if (isGroup && text.startsWith('!') && (type === 'notify' || (msg.key.fromMe && fresh))) {
+        try {
+          await handleCommand(sock, msg, jid, content, text);
+        } catch (err) {
+          console.error('Command error:', err.message);
+        }
+        continue;
+      }
+
+      if (type !== 'notify' || msg.key.fromMe) continue;
+      if (isGroup && team.manages(jid) && !isForBot(sock, content)) continue;
 
       try {
         await sock.sendMessage(jid, { text: await askAI(jid, text) });
