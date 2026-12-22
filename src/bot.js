@@ -97,19 +97,27 @@ async function startBot() {
     }
   });
 
-  sock.ev.on('messages.upsert', async ({ messages }) => {
-    const msg = messages[0];
-    if (!msg?.message || msg.key.fromMe) return;
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    // 'append' is old history synced after linking; only answer new messages.
+    if (type !== 'notify') return;
 
-    const text =
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      '';
-    if (!text) return;
+    for (const msg of messages) {
+      const jid = msg.key.remoteJid;
+      if (!msg.message || msg.key.fromMe || jid === 'status@broadcast') continue;
 
-    await sock.sendMessage(msg.key.remoteJid, {
-      text: `HUYHUYDA-AI: ${text}`,
-    });
+      const text =
+        msg.message.conversation ||
+        msg.message.extendedTextMessage?.text ||
+        '';
+      if (!text) continue;
+
+      try {
+        await sock.sendMessage(jid, { text: `HUYHUYDA-AI: ${text}` });
+      } catch (err) {
+        // A failed reply must not crash the bot.
+        console.error('Reply error:', err.message);
+      }
+    }
   });
 }
 
