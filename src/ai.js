@@ -26,6 +26,12 @@ const TEAM_PLAYERS = [
   'Abti Cali',
   'Yamal',
 ];
+const TEAM_INFO =
+  'Garoonka rasmiga ah waa Gaxsha Stadium. Ciyaaraha joogtada ahi waa Isniinta ' +
+  '18:20 iyo Talaadada 15:30, waqtiga Geeska Afrika (Africa/Mogadishu, UTC+3). ' +
+  'Botku wuxuu xasuusin diraa 8 saacadood ka hor ciyaarahan. Kabtannadu waa ' +
+  'Captain Baroow iyo Captain Suusaaye. Maamulka sare waa Sharkey, Koronto, ' +
+  'Yariisow Duqow iyo Gatusa.';
 const SYSTEM_PROMPT =
   'Magacaagu waa HUYHUYDA AI. Waxaad ka jawaabtaa farriimaha WhatsApp. ' +
   'Ku jawaab luqadda qofku kuugu soo qoray (haddaan la garan, Af-Soomaali). ' +
@@ -40,6 +46,7 @@ const SYSTEM_PROMPT =
   'Aqoonso magacyadan marka farriimaha lagu xuso. Haddii lagu weydiiyo liiska, ' +
   'u sheeg ciyaartoyda magacyadooda. Higgaad u dhow si taxaddar leh ula xiriiri ' +
   'magac liiska ku jira; haddii aadan hubin ciyaaryahanka loola jeedo, weydii xaqiijin.';
+const FULL_SYSTEM_PROMPT = `${SYSTEM_PROMPT}\n${TEAM_INFO}`;
 
 // Timeouts, network errors, 429 and 5xx are temporary: move on to the fallback model.
 async function generate(key, body) {
@@ -87,7 +94,7 @@ export async function askAI(chatId, text) {
 
   const data = await generate(
     key,
-    JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }, contents }),
+    JSON.stringify({ systemInstruction: { parts: [{ text: FULL_SYSTEM_PROMPT }] }, contents }),
   );
 
   const answer = (data.candidates?.[0]?.content?.parts || [])

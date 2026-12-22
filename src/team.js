@@ -5,6 +5,10 @@ import path from 'path';
 
 const TIME_ZONE = 'Africa/Mogadishu';
 const DAYS = ['axad', 'isniin', 'talaado', 'arbaco', 'khamiis', 'jimco', 'sabti'];
+const DEFAULT_GAMES = [
+  { day: 'isniin', time: '18:20', place: 'Gaxsha Stadium', reminderHours: 8 },
+  { day: 'talaado', time: '15:30', place: 'Gaxsha Stadium', reminderHours: 8 },
+];
 
 const HELP = `HUYHUYDA AI - amarada kooxda
 
@@ -75,7 +79,7 @@ export function createTeam(dir) {
   };
   const blank = () => ({ games: [], nextId: 1, fee: null, paid: {}, fines: [], exempt: [], sent: [] });
 
-  const gameLine = (g) => `${g.id}. ${g.date || g.day} ${g.time} ${g.place}`.trim();
+  const gameLine = (g) => `${g.id ? `${g.id}. ` : ''}${g.date || g.day} ${g.time} ${g.place}`.trim();
 
   // Who still owes this month's fee or a fine.
   function debts(group, members, month) {
@@ -118,7 +122,10 @@ export function createTeam(dir) {
       if (command === '!caawin') return { text: HELP };
       if (command === '!xeer') return { text: RULES };
       if (command === '!kulamo') {
-        const games = group.games.filter((g) => !g.date || g.date >= date);
+        const customGames = group.games.filter(
+          (g) => !DEFAULT_GAMES.some((defaultGame) => g.day === defaultGame.day && g.time === defaultGame.time),
+        );
+        const games = [...DEFAULT_GAMES, ...customGames].filter((g) => !g.date || g.date >= date);
         return { text: games.length ? games.map(gameLine).join('\n') : 'Ciyaar lama qorin.' };
       }
       if (command === '!xaalad') {
@@ -186,15 +193,31 @@ export function createTeam(dir) {
     },
 
     // Sends every reminder that is due and not sent yet. Safe to call each minute.
-    async remind({ send, membersOf, now }) {
+    async remind({ send, membersOf, groupsOf, now }) {
       const t = clock(now);
-      for (const [jid, group] of Object.entries(groups)) {
+      const jids = new Set(Object.keys(groups));
+      try {
+        for (const jid of await groupsOf()) jids.add(jid);
+      } catch (err) {
+        console.error('Group discovery error:', err.message);
+      }
+
+      for (const jid of jids) {
+        const group = groups[jid] || blank();
         const due = [];
-        for (const g of group.games) {
+        const customGames = group.games.filter(
+          (g) => !DEFAULT_GAMES.some((defaultGame) => g.day === defaultGame.day && g.time === defaultGame.time),
+        );
+        for (const g of [...DEFAULT_GAMES, ...customGames]) {
           if (g.date ? g.date !== t.date : g.day !== t.weekday) continue;
           const [hour, minute] = g.time.split(':').map(Number);
           const start = hour * 60 + minute;
           if (t.minutes >= start) continue;
+          if (g.reminderHours) {
+            if (t.minutes < start - g.reminderHours * 60) continue;
+            due.push({ key: `${t.date} game ${g.day} ${g.time}`, game: g });
+            continue;
+          }
           const soon = t.minutes >= start - 120;
           if (!soon && t.minutes < 9 * 60) continue;
           const key = `${t.date} game ${g.id} ${soon ? 'soon' : 'day'}`;
@@ -217,6 +240,7 @@ export function createTeam(dir) {
               if (owed.text) await send(jid, { ...owed, text: `Xasuusinta lacagta\n${owed.text}` });
             }
             group.sent = [...group.sent, key].slice(-100);
+            groups[jid] = group;
             save();
           } catch (err) {
             console.error('Reminder error:', err.message);

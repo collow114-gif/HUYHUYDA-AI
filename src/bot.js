@@ -28,6 +28,7 @@ setInterval(() => {
   team.remind({
     send: (jid, message) => current.sendMessage(jid, message),
     membersOf: async (jid) => (await current.groupMetadata(jid)).participants,
+    groupsOf: async () => Object.keys(await current.groupFetchAllParticipating()),
   });
 }, 60_000);
 
